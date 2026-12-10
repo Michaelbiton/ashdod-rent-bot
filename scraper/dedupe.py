@@ -31,6 +31,8 @@ def same_apartment(a: Listing, b: Listing) -> bool:
         return False
     if not _close_price(a.price, b.price):
         return False
+    if a.floor is not None and b.floor is not None and a.floor != b.floor:
+        return False  # two flats in one building; agents reuse one text and one phone for a whole project
     # Strong signs win even when the room counts differ: owners often type 3 in one ad and 4.5 in another.
     if a.phone and a.phone == b.phone:
         return True
@@ -41,8 +43,6 @@ def same_apartment(a: Listing, b: Listing) -> bool:
         return True
     if a.rooms is not None and b.rooms is not None and a.rooms != b.rooms:
         return False
-    if a.floor is not None and b.floor is not None and a.floor != b.floor:
-        return False  # two flats in one building (Harav Kook 41: floor 4 and floor 6)
     # Same neighborhood, rooms, exact price and floor: almost always one apartment posted twice.
     if (a.neighborhood and a.rooms is not None and a.price == b.price
             and a.floor is not None and a.floor == b.floor):

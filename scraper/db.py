@@ -49,12 +49,22 @@ class DB:
             return []
         return self.select("searches", active="eq.true", chat_id=f"in.({','.join(map(str, ids))})")
 
+    DEDUPE_FIELDS = ("id,group_id,source,source_id,url,neighborhood,street,house_number,"
+                     "rooms,floor,price,phone,description")
+
     def recent_listings(self, days=30) -> list[Listing]:
         since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
         rows = self.select("listings", first_seen=f"gte.{since}", order="first_seen.desc", limit=5000,
-                           select="id,group_id,source,source_id,url,neighborhood,street,house_number,"
-                                  "rooms,floor,price,phone,description")
+                           select=self.DEDUPE_FIELDS)
         return [Listing.from_row(r) for r in rows]
+
+    def listings_by_ids(self, ids) -> list[Listing]:
+        ids = sorted(set(ids))
+        out = []
+        for i in range(0, len(ids), 200):
+            chunk = ",".join(map(str, ids[i:i + 200]))
+            out += [Listing.from_row(r) for r in self.select("listings", id=f"in.({chunk})", select=self.DEDUPE_FIELDS)]
+        return out
 
     def source_listings(self, source: str, days=14, limit=200) -> list[Listing]:
         since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()

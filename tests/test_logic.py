@@ -155,6 +155,24 @@ def test_regroup_splits_two_flats_in_one_building():
     assert dedupe.regroup(rows) == {738: 738, 812: 738}   # floor 6 leaves; floor 4 keeps group 295
 
 
+def test_dedupe_same_project_text_different_floors():
+    promo = "בפרויקט כוכב הצפון, בניין יוקרתי עם לובי מפואר ושומר בכניסה, קרוב מאוד לים, חדר כושר וג'ימבורי"
+    a = G(799, 799, source="komo", source_id="a", neighborhood="בקמה", street="שד הרצל", house_number="48",
+          rooms=3.0, floor=20, price=6500, description=promo)
+    b = L(source="yad2", source_id="b", neighborhood="בקמה", street="שדרות הרצל", house_number="48",
+          rooms=3.0, floor=3, price=6300, description=promo)
+    assert dedupe.find_group(b, [a]) is None
+
+
+def test_regroup_keeps_groups_whose_first_listing_is_old():
+    # 295 is older than the window but passed in as an anchor: floor 4 stays with it, floor 6 gets its own group
+    kook = dict(neighborhood="רובע ב", street="הרב קוק", rooms=4.0)
+    rows = [G(295, 295, source="yad2", source_id="a", floor=4, price=5400, **kook),
+            G(738, 295, source="komo", source_id="b", house_number="41", floor=6, price=5800, **kook),
+            G(777, 777, source="komo", source_id="c", house_number="41", floor=4, price=5400, **kook)]
+    assert dedupe.regroup(rows) == {738: 738, 777: 295}
+
+
 def test_median():
     recent = [L(source_id=str(i), price=p) for i, p in enumerate([4000, 4500, 5000, 5500, 6000])]
     assert dedupe.median_price(L(), recent) == (5000, "רובע טו")

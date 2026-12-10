@@ -21,6 +21,7 @@ WARN_AGAIN_AFTER = timedelta(hours=24)
 BACKFILL_LIMIT = 10       # existing listings sent per source when a search is first seen
 APIFY_MARGIN_USD = 0.3    # stop paid sources this close to the monthly Apify limit, before Apify blocks the account
 PACE_HEAD_START_USD = 0.25  # spending may run this far ahead of the even monthly pace
+REGROUP_DAYS = 90         # how far back each scan re-checks duplicate groups
 
 
 def enabled_sources():
@@ -228,7 +229,11 @@ def main():
             db.kv_set(f"last_run:{src.NAME}", datetime.now(timezone.utc).isoformat())
         if run_source(src, db, tg, session, searches, recent, admin):
             backfill(src.NAME, db, tg, searches, recent)
-    changes = dedupe.regroup(recent)  # merge missed duplicates, split groups that held two apartments
+    # Merge missed duplicates and split groups that held two apartments. A group's first listing may be
+    # older than the window: bring it in, so its group isn't broken up for lack of it.
+    window = db.recent_listings(days=REGROUP_DAYS)
+    anchors = {l.group_id for l in window if l.group_id} - {l.id for l in window}
+    changes = dedupe.regroup(window + db.listings_by_ids(anchors))
     if changes:
         db.set_groups(changes)
         log.info("regrouped %d listings: %s", len(changes), changes)
