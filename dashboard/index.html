@@ -202,7 +202,8 @@ function photoBox(a) {
   const imgs = (got || []).filter(okSrc).map((s) => `<img alt="" loading="lazy" src="${s}">`).join("");
   return `<div class="ph ${got && got.length === 1 ? "one" : ""}" data-ph="${Number(a.id)}">${imgs}</div>`;
 }
-let queue = [], flushing = false;
+let queue = [], flushing = false, photoNotes = 0;
+function photoDiag(text) { if (photoNotes++ < 3) diag(text); }  // the first few photo answers, enough to see what's wrong
 const seen = new IntersectionObserver((entries) => {
   for (const e of entries) {
     if (!e.isIntersecting) continue;
@@ -219,7 +220,11 @@ async function flushPhotos() {
     try {
       const p = payloadOf(await within(mcpRef.callTool(SERVER, "photos", { ids, per: 2 }), 40000));
       for (const id of ids) photoCache[id] = (p?.photos?.[id] || []).filter(okSrc);
-    } catch { for (const id of ids) photoCache[id] = photoCache[id] || []; }
+      photoDiag(`photos ok ${ids.reduce((n, id) => n + photoCache[id].length, 0)}/${ids.length}`);
+    } catch (e) {
+      photoDiag("photos failed: " + describe(e));
+      for (const id of ids) photoCache[id] = photoCache[id] || [];
+    }
     for (const id of ids) {
       for (const el of document.querySelectorAll(`[data-ph="${id}"]`)) {
         const got = photoCache[id];
