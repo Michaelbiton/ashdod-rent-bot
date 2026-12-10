@@ -2,6 +2,9 @@
 // and ask for a fresh scan through the viewer's connector. Served at /mcp/<MCP_PATH_SECRET>.
 
 const REFRESH_EVERY_MIN = 20; // a dashboard opened twice in a row starts one scan, not two
+const MAX_PHOTO_IDS = 6;
+const MAX_PHOTO_BYTES = 120_000; // skip anything bigger: the dashboard gets photos inside the connector's answer
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
 const TOOLS = [
   {
@@ -10,6 +13,20 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: { days: { type: "integer", minimum: 1, maximum: 60, description: "How far back, default 21" } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "photos",
+    description: "Small photos (as data: URIs) for up to 6 apartments, by the id the apartments tool returns.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ids: { type: "array", items: { type: "integer" }, maxItems: MAX_PHOTO_IDS },
+        per: { type: "integer", minimum: 1, maximum: 2, description: "Photos per apartment, default 2" },
+      },
+      required: ["ids"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
@@ -74,6 +91,52 @@ async function apartments(env, { days = 21 } = {}) {
   return { apartments: [...byGroup.values()], last_scan_finished: lastScan, days: d };
 }
 
+// The small version each site offers: a few KB instead of the full photo.
+function thumbUrl(url) {
+  if (url.includes("img.yad2.co.il") && !url.includes("?")) return `${url}?l=7&c=3&w=400&h=300`;
+  if (url.includes("uploads.homeless.co.il") && !url.includes("/300/")) return url.replace(/(\/rent\/\d{6})\//, "$1/300/");
+  return url;
+}
+
+function toBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function fetchThumb(url) {
+  try {
+    const r = await fetch(thumbUrl(url), { headers: { "User-Agent": UA }, cf: { cacheTtl: 86400 } });
+    const type = (r.headers.get("content-type") || "").split(";")[0];
+    if (!r.ok || !type.startsWith("image/")) return null;
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > MAX_PHOTO_BYTES) return null;
+    return `data:${type};base64,${toBase64(buf)}`;
+  } catch {
+    return null;
+  }
+}
+
+async function photos(env, { ids = [], per = 2 } = {}) {
+  const wanted = [...new Set(ids.map(Number).filter(Number.isInteger))].slice(0, MAX_PHOTO_IDS);
+  if (!wanted.length) return { photos: {} };
+  const rows = await sbGet(env, `listings?select=id,images&id=in.(${wanted.join(",")})`);
+  const n = Math.min(Math.max(Number(per) || 2, 1), 2);
+  const out = {};
+  await Promise.all(rows.map(async (r) => {
+    const urls = (r.images || []).filter((u) => typeof u === "string" && u.startsWith("http")).slice(0, n + 1);
+    const got = [];
+    for (const u of urls) {  // one spare in case a photo is gone or too big
+      if (got.length >= n) break;
+      const d = await fetchThumb(u);
+      if (d) got.push(d);
+    }
+    out[r.id] = got;
+  }));
+  return { photos: out };
+}
+
 async function refreshScan(env, triggerScrape) {
   const last = (await sbGet(env, "kv?key=eq.dashboard_refresh&select=value"))[0]?.value;
   const minutes = last ? (Date.now() - Date.parse(last)) / 6e4 : Infinity;
@@ -107,6 +170,7 @@ async function handle(msg, env, triggerScrape) {
     case "tools/call": {
       try {
         const data = params.name === "apartments" ? await apartments(env, params.arguments)
+          : params.name === "photos" ? await photos(env, params.arguments)
           : params.name === "refresh_scan" ? await refreshScan(env, triggerScrape)
           : null;
         if (!data) return error(id, -32602, `unknown tool ${params.name}`);

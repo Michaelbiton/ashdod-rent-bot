@@ -53,6 +53,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px;position:relative}
 .card.isnew{border-color:var(--coral);box-shadow:0 0 0 1px var(--coral)}
+.ph{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:-14px -16px 2px;border-radius:13px 13px 0 0;overflow:hidden;
+height:150px;background:var(--sand)}.ph.one{grid-template-columns:1fr}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.stripHead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;opacity:.9;margin-bottom:8px}
+.stripHead button{font:inherit;font-size:14px;color:inherit;background:rgba(255,255,255,.16);border:0;border-radius:99px;padding:6px 12px;min-height:36px;cursor:pointer}
 .top{display:flex;justify-content:space-between;gap:10px;align-items:start}
 .where{font-weight:500;font-size:16px}.price{font-size:24px;font-weight:700;white-space:nowrap}
 .badge{position:absolute;top:-10px;inset-inline-start:14px;background:var(--coral);color:#fff;font-size:12px;border-radius:99px;padding:2px 9px}
@@ -83,6 +88,7 @@ footer{color:var(--mute);font-size:13px}
     <div class="kpi"><b id="kAll">–</b><span>דירות שמתאימות לסינון</span></div>
     <div class="kpi"><b id="kMed">–</b><span>מחיר חציוני</span></div>
   </div>
+  <div class="stripHead"><span id="nbNote">סינון לפי אזור: לחצו על שכונה אחת או יותר</span><button id="clearNb" hidden>כל אשדוד</button></div>
   <div class="strip" id="strip" aria-label="דירות לפי שכונה"></div>
 </div></header>
 
@@ -127,8 +133,11 @@ const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://")) ? u :
 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const st = Object.assign({ tab: "all", group: "nb", sort: "new", rmin: "", rmax: "", pmin: "", pmax: "", q: "", flags: [], nb: "" },
+const st = Object.assign({ tab: "all", group: "nb", sort: "new", rmin: "", rmax: "", pmin: "", pmax: "", q: "", flags: [], nbs: [] },
                          store.get("dash-filters", {}));
+if (st.nb) { st.nbs = [st.nb]; delete st.nb; }  // older saved filters held one neighborhood
+const photoCache = {}, photoAsked = new Set();
+let mcpRef = null;
 let apts = [], lastScan = null, prevVisit = null, ratings = {}, me = null, users = null, loaded = false, loadError = false;
 
 // ---- controls ----
@@ -146,14 +155,16 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]"); if (!b) return; st.tab = b.dataset.tab; save(); render();
 });
 $("strip").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-nb]"); if (!b) return; st.nb = st.nb === b.dataset.nb ? "" : b.dataset.nb; save(); render();
+  const b = e.target.closest("[data-nb]"); if (!b) return; const n = b.dataset.nb;
+  st.nbs = st.nbs.includes(n) ? st.nbs.filter((x) => x !== n) : [...st.nbs, n]; save(); render();
 });
+$("clearNb").addEventListener("click", () => { st.nbs = []; save(); render(); });
 function save() { store.set("dash-filters", st); }
 
 // ---- data shaping ----
 const isNew = (a) => prevVisit && a.first_seen && Date.parse(a.first_seen) > prevVisit;
 function passes(a, ignoreNb) {
-  if (!ignoreNb && st.nb && a.neighborhood !== st.nb) return false;
+  if (!ignoreNb && st.nbs.length && !st.nbs.includes(a.neighborhood)) return false;
   if (st.rmin && (a.rooms == null || a.rooms < +st.rmin)) return false;
   if (st.rmax && (a.rooms == null || a.rooms > +st.rmax)) return false;
   if (st.pmin && a.price < +st.pmin) return false;
@@ -182,6 +193,48 @@ function when(iso) {
   return days <= 0 ? `היום ${t}` : days === 1 ? `אתמול ${t}` : days < 7 ? `לפני ${days} ימים` : d.toLocaleDateString("he-IL");
 }
 
+// ---- photos: fetched through the connector only for cards on screen, a few at a time ----
+const okSrc = (s) => typeof s === "string" && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s);
+function photoBox(a) {
+  if (!(a.photo_count > 0) || !a.id) return "";
+  const got = photoCache[a.id];
+  if (got && !got.length) return "";  // asked, and the site had none we could fetch
+  const imgs = (got || []).filter(okSrc).map((s) => `<img alt="" loading="lazy" src="${s}">`).join("");
+  return `<div class="ph ${got && got.length === 1 ? "one" : ""}" data-ph="${Number(a.id)}">${imgs}</div>`;
+}
+let queue = [], flushing = false;
+const seen = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const id = Number(e.target.dataset.ph); seen.unobserve(e.target);
+    if (id && !photoAsked.has(id)) { photoAsked.add(id); queue.push(id); }
+  }
+  flushPhotos();
+}, { rootMargin: "300px" });
+async function flushPhotos() {
+  if (flushing || !mcpRef || !queue.length) return;
+  flushing = true;
+  while (queue.length) {
+    const ids = queue.splice(0, 4);
+    try {
+      const p = payloadOf(await within(mcpRef.callTool(SERVER, "photos", { ids, per: 2 }), 40000));
+      for (const id of ids) photoCache[id] = (p?.photos?.[id] || []).filter(okSrc);
+    } catch { for (const id of ids) photoCache[id] = photoCache[id] || []; }
+    for (const id of ids) {
+      for (const el of document.querySelectorAll(`[data-ph="${id}"]`)) {
+        const got = photoCache[id];
+        if (!got.length) { el.remove(); continue; }
+        el.classList.toggle("one", got.length === 1);
+        el.replaceChildren(...got.map((s) => Object.assign(document.createElement("img"), { alt: "", src: s })));
+      }
+    }
+  }
+  flushing = false;
+}
+function watchPhotos() {
+  for (const el of document.querySelectorAll("[data-ph]")) if (!photoCache[el.dataset.ph]) seen.observe(el);
+}
+
 // ---- render ----
 function card(a, rankNo) {
   const k = keyOf(a), r = ratings[k] || {}, mine = (me && r.by?.[me]) || {};
@@ -197,6 +250,7 @@ function card(a, rankNo) {
   const avg = r.count ? ` <small>ממוצע ${r.avg.toFixed(1)} · ${r.count} דירוגים${r.names ? " · " + esc(r.names) : ""}</small>` : "";
   const stars = [1,2,3,4,5].map((n) => `<button class="star ${n <= (mine.stars || 0) ? "on" : ""}" data-star="${n}" data-k="${k}" aria-label="${n} כוכבים">★</button>`).join("");
   const body = `<article class="card ${isNew(a) ? "isnew" : ""}">
+    ${photoBox(a)}
     ${isNew(a) ? '<span class="badge">חדש</span>' : ""}
     <div class="top"><div class="where">${esc(where || "אשדוד")}</div><div class="price">${esc(nis(a.price))}</div></div>
     ${specs ? `<div class="specs">${specs}</div>` : ""}
@@ -221,17 +275,20 @@ function render() {
 
   const counts = {}; for (const a of pool) counts[a.neighborhood] = (counts[a.neighborhood] || 0) + 1;
   const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]); const max = rows[0]?.[1] || 1;
-  $("strip").innerHTML = rows.map(([n, c]) => `<button class="bar ${st.nb === n ? "on" : ""}" data-nb="${esc(n)}"><span>${esc(n)}</span><span class="track"><span class="fill" style="width:${(c / max * 100).toFixed(1)}%"></span></span><span class="n">${c}</span></button>`).join("")
+  $("clearNb").hidden = !st.nbs.length;
+  $("nbNote").textContent = st.nbs.length ? `מסונן לפי: ${st.nbs.join(", ")}` : "סינון לפי אזור: לחצו על שכונה אחת או יותר";
+  $("strip").innerHTML = rows.map(([n, c]) => `<button class="bar ${st.nbs.includes(n) ? "on" : ""}" aria-pressed="${st.nbs.includes(n)}" data-nb="${esc(n)}"><span>${esc(n)}</span><span class="track"><span class="fill" style="width:${(c / max * 100).toFixed(1)}%"></span></span><span class="n">${c}</span></button>`).join("")
     || `<span style="opacity:.8">${loaded ? "אין דירות בסינון הזה" : loadError ? "" : "טוען דירות…"}</span>`;
 
   if (st.tab === "rated") return renderRated();
   const shown = (st.tab === "new" ? list.filter(isNew) : list).sort(sorter[st.sort]);
   if (!loaded) { if (!loadError) $("out").innerHTML = ""; return; }  // keep an error message on screen
   if (!shown.length) { $("out").innerHTML = `<div class="empty">${st.tab === "new" ? "אין דירות חדשות מאז הביקור הקודם בסינון הזה." : "אין דירות שמתאימות לסינון. נסה להרחיב את טווח המחיר או החדרים."}</div>`; return; }
-  if (st.group === "none") { $("out").innerHTML = `<div class="grid" style="margin-top:20px">${shown.map((a) => card(a)).join("")}</div>`; return; }
+  if (st.group === "none") { $("out").innerHTML = `<div class="grid" style="margin-top:20px">${shown.map((a) => card(a)).join("")}</div>`; watchPhotos(); return; }
   const groups = new Map(); for (const a of shown) { const g = bucket(a); groups.set(g, [...(groups.get(g) || []), a]); }
   const order = [...groups.entries()].sort((a, b) => st.group === "nb" ? b[1].length - a[1].length : median(a[1].map((x) => x.price)) - median(b[1].map((x) => x.price)));
   $("out").innerHTML = order.map(([g, xs]) => `<section class="group"><div class="gh"><h2>${esc(g)}</h2><span>${xs.length} דירות · חציון ${esc(nis(median(xs.map((x) => x.price))))}</span></div><div class="grid">${xs.map((a) => card(a)).join("")}</div></section>`).join("");
+  watchPhotos();
 }
 
 function renderRated() {
@@ -241,6 +298,7 @@ function renderRated() {
   $("out").innerHTML = rated.length
     ? `<div class="rank" style="margin-top:20px">${rated.map((a, i) => card(a, i + 1)).join("")}</div>`
     : `<div class="empty">עוד לא דירגתם דירות. לחצו על הכוכבים בכרטיס כדי לשמור דירה כאן לתמיד.</div>`;
+  watchPhotos();
 }
 
 // ---- ratings (shared) ----
@@ -322,6 +380,7 @@ function showErr(text) {
   try { mcp = await within(claude.use("mcp"), 30000); diag(mcp ? "mcp ready" : "mcp null"); }
   catch (e) { diag("use(mcp) failed: " + describe(e)); }
   if (!mcp) { showErr(`המחבר "${SERVER}" לא זמין כאן. צריך לחבר אותו ב-claude.ai ולאשר לדף הזה להשתמש בו.`); return; }
+  mcpRef = mcp;
   try { const tools = await within(mcp.listTools?.(SERVER) ?? Promise.resolve(null), 20000); diag("tools: " + (tools ? JSON.stringify(tools).slice(0, 120) : "n/a")); }
   catch (e) { diag("listTools failed: " + describe(e)); }
   const slow = setTimeout(() => { if (!loaded) setScan("ממתין לתשובה מהמחבר… אם מופיעה בקשת אישור, אשרו אותה", true); }, 8000);
