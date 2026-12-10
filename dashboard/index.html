@@ -109,6 +109,7 @@ footer{color:var(--mute);font-size:13px}
 <script>
 {
 const SERVER = "Ashdod Rentals";
+const DAYS = 14;  // how far back the full list reaches
 const FLAGS = [["has_mamad","ממ״ד"],["has_balcony","מרפסת"],["has_parking","חניה"],["has_elevator","מעלית"],["no_broker","בלי תיווך"],["has_photo","עם תמונה"]];
 const SRC = {yad2:"יד2",homeless:"הומלס",komo:"קומו",facebook:"פייסבוק"};
 const ROOMS = [1,1.5,2,2.5,3,3.5,4,4.5,5,6];
@@ -304,17 +305,21 @@ function showErr(text) {
   try { mcp = await within(claude.use("mcp"), 30000); } catch {}
   if (!mcp) { showErr(`המחבר "${SERVER}" לא זמין כאן. צריך לחבר אותו ב-claude.ai ולאשר לדף הזה להשתמש בו.`); return; }
   const slow = setTimeout(() => { if (!loaded) setScan("ממתין לתשובה מהמחבר… אם מופיעה בקשת אישור, אשרו אותה", true); }, 8000);
-  const loadOnce = () => mcp.callTool(SERVER, "apartments", { days: 21 }).then((r) => { clearTimeout(slow); onData(r); })
-    .catch((e) => { clearTimeout(slow); showErr(errText(e)); });
+  // First the last few days (small, fast), then the full window in the background.
+  let full = false;
+  const onFull = (r) => { const p = payloadOf(r); if (p?.apartments) { full = true; onData(p); } };
+  try {
+    const first = await within(mcp.callTool(SERVER, "apartments", { days: 3 }), 45000);
+    clearTimeout(slow); if (!full) onData(first);
+  } catch (e) { clearTimeout(slow); showErr(errText(e)); }
   if (typeof mcp.watchTool === "function") {
     try {
-      mcp.watchTool(SERVER, "apartments", { days: 21 }, (ev) => {
-        if (ev?.type === "data") { clearTimeout(slow); onData(ev.result); }
-        else if (ev?.type === "error") { clearTimeout(slow); showErr(errText(ev.error)); }
-      }, { refetchInterval: 120000 });
-    } catch { loadOnce(); }
-  } else { loadOnce(); }
-  setTimeout(() => { if (!loaded) loadOnce(); }, 20000); // the watch never answered: ask directly once
+      mcp.watchTool(SERVER, "apartments", { days: DAYS }, (ev) => {
+        if (ev?.type === "data") onFull(ev.result);
+      }, { refetchInterval: 180000 });
+    } catch {}
+  }
+  setTimeout(() => { if (!full) mcp.callTool(SERVER, "apartments", { days: DAYS }).then(onFull).catch(() => {}); }, 30000);
 
   try {
     const r = payloadOf(await within(mcp.callTool(SERVER, "refresh_scan", {}), 30000));

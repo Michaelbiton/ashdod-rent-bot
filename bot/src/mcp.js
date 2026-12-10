@@ -64,9 +64,11 @@ async function apartments(env, { days = 21 } = {}) {
       continue;
     }
     // The dashboard can't show remote images, so send only how many photos the ad has.
-    const { images, ...rest } = r;
+    // Kept small: the dashboard gets this through the connector, and big answers stall it.
+    const { images, title, ...rest } = r;
     const photoCount = (images || []).filter((u) => typeof u === "string" && u.startsWith("http")).length;
-    byGroup.set(g, { ...rest, photo_count: photoCount, description: (r.description || "").slice(0, 280), also: [] });
+    const text = (r.description || title || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    byGroup.set(g, { ...rest, photo_count: photoCount, description: text, also: [] });
   }
   const lastScan = (await sbGet(env, "kv?key=eq.last_scan_finished&select=value"))[0]?.value || null;
   return { apartments: [...byGroup.values()], last_scan_finished: lastScan, days: d };
