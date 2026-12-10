@@ -50,6 +50,20 @@ def test_budget_guard_notifies_once(monkeypatch):
     assert len(tg.texts) == 1 and "2026-12-03" in tg.texts[0][1]
 
 
+def test_failure_warning_repeats_daily_and_explains_apify_401():
+    import requests
+
+    db, tg = FakeDB(), FakeTG()
+    err = requests.HTTPError("401 Client Error: Unauthorized for url: https://api.apify.com/v2/acts/x/runs")
+    err.response = type("R", (), {"status_code": 401})()
+    main.warn_failure(db, tg, 1, "yad2", 3, err)
+    main.warn_failure(db, tg, 1, "yad2", 4, err)                 # same day: quiet
+    assert len(tg.texts) == 1 and "הטוקן של Apify לא תקין" in tg.texts[0][1]
+    db.kv["fail_notice:yad2"] = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    main.warn_failure(db, tg, 1, "yad2", 9, err)                 # a day later: remind again
+    assert len(tg.texts) == 2
+
+
 def test_yad2_filters_cover_all_searches():
     assert yad2.search_filters([]) == {}
     one = [{"price_min": 4000, "price_max": 6000, "rooms_min": 3, "rooms_max": 4}]

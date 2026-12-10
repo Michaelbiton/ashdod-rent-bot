@@ -1,8 +1,9 @@
 """One scrape pass. Started hourly by the bot's Cloudflare cron: python -m scraper.main"""
+import html
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -16,6 +17,7 @@ from .sources import facebook, homeless, http_session, komo, yad2
 log = logging.getLogger("scraper")
 MAX_DETAIL_FETCHES = 30   # per source per run; new listings beyond this are matched on list data only
 FAILS_BEFORE_WARNING = 3
+WARN_AGAIN_AFTER = timedelta(hours=24)
 BACKFILL_LIMIT = 10       # existing listings sent per source when a search is first seen
 APIFY_MARGIN_USD = 0.3    # stop paid sources this close to the monthly Apify limit, before Apify blocks the account
 
@@ -65,6 +67,23 @@ def apify_budget_ok(db: DB, tg: Telegram, admin) -> bool:
     return False
 
 
+def warn_failure(db: DB, tg: Telegram, admin, name: str, fails: int, error: Exception):
+    """Tell the admin about a failing source, then again once a day while it keeps failing."""
+    key = f"fail_notice:{name}"
+    last = db.kv_get(key)
+    if last and datetime.now(timezone.utc) - datetime.fromisoformat(last) < WARN_AGAIN_AFTER:
+        return
+    db.kv_set(key, datetime.now(timezone.utc).isoformat())
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status in (401, 403) and "apify" in str(error):
+        reason = ("הטוקן של Apify לא תקין (כנראה הוחלף או בוטל).\n"
+                  "צריך טוקן חדש מ-Apify ← Settings ← API &amp; Integrations, "
+                  "ולעדכן אותו ב-GitHub בסוד APIFY_TOKEN.")
+    else:
+        reason = f"<code>{html.escape(str(error)[:300])}</code>"
+    tg.send_text(admin, f"⚠️ המקור {name} נכשל {fails} פעמים ברצף.\n{reason}")
+
+
 def run_source(src, db: DB, tg: Telegram, session, searches, recent, admin):
     """Returns True when the source was fetched successfully."""
     fail_key = f"fails:{src.NAME}"
@@ -76,8 +95,8 @@ def run_source(src, db: DB, tg: Telegram, session, searches, recent, admin):
         fails = (db.kv_get(fail_key) or 0) + 1
         db.kv_set(fail_key, fails)
         log.exception("%s failed (%d in a row)", src.NAME, fails)
-        if admin and fails == FAILS_BEFORE_WARNING:
-            tg.send_text(admin, f"⚠️ המקור {src.NAME} נכשל {fails} פעמים ברצף.\n<code>{str(e)[:300]}</code>")
+        if admin and fails >= FAILS_BEFORE_WARNING:
+            warn_failure(db, tg, admin, src.NAME, fails, e)
         return False
     db.kv_set(fail_key, 0)
 
