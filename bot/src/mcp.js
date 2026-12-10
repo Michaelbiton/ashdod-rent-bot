@@ -12,7 +12,12 @@ const TOOLS = [
     description: "Recent Ashdod rental listings (one row per apartment, duplicates across sites merged), newest first.",
     inputSchema: {
       type: "object",
-      properties: { days: { type: "integer", minimum: 1, maximum: 60, description: "How far back, default 21" } },
+      properties: {
+        days: { type: "integer", minimum: 1, maximum: 60, description: "How far back, default 21" },
+        photo_ids: { type: "array", items: { type: "integer" }, maxItems: MAX_PHOTO_IDS,
+                     description: "Instead of the list: small photos for these apartment ids" },
+        per: { type: "integer", minimum: 1, maximum: 2 },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
@@ -169,7 +174,11 @@ async function handle(msg, env, triggerScrape) {
       return result(id, { tools: TOOLS });
     case "tools/call": {
       try {
-        const data = params.name === "apartments" ? await apartments(env, params.arguments)
+        // apartments with photo_ids returns photos: claude.ai keeps a connector's original tool list,
+        // so a dashboard may be able to call only the tools that existed when the connector was added.
+        const args = params.arguments || {};
+        const data = params.name === "apartments" && Array.isArray(args.photo_ids) ? await photos(env, { ids: args.photo_ids, per: args.per })
+          : params.name === "apartments" ? await apartments(env, args)
           : params.name === "photos" ? await photos(env, params.arguments)
           : params.name === "refresh_scan" ? await refreshScan(env, triggerScrape)
           : null;

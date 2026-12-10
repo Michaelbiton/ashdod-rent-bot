@@ -218,7 +218,11 @@ async function flushPhotos() {
   while (queue.length) {
     const ids = queue.splice(0, 4);
     try {
-      const p = payloadOf(await within(mcpRef.callTool(SERVER, "photos", { ids, per: 2 }), 40000));
+      // The "photos" tool may be unknown to claude.ai (it keeps the connector's original tool list),
+      // so ask through "apartments", which every viewer has; fall back to "photos" if that fails.
+      const ask = (tool, args) => within(mcpRef.callTool(SERVER, tool, args), 40000).then(payloadOf);
+      let p = await ask("apartments", { photo_ids: ids, per: 2 }).catch(() => null);
+      if (!p?.photos) p = await ask("photos", { ids, per: 2 });
       for (const id of ids) photoCache[id] = (p?.photos?.[id] || []).filter(okSrc);
       photoDiag(`photos ok ${ids.reduce((n, id) => n + photoCache[id].length, 0)}/${ids.length}`);
     } catch (e) {
