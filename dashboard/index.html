@@ -10,9 +10,9 @@
 <style>
 /* VOICE: a practical work tool, calm and quick to scan
    IDEA: the window of a real-estate office by the sea, cards pinned in rows by neighborhood
-   PICTURE: the strip of apartments per neighborhood, which is also the main filter
+   PICTURE: the cards themselves, photo first; areas are picked from a dropdown in the search bar
    COLOUR and TYPE: sea blue field, sand ground, coral for "new" and stars; Rubik
-   LAYOUT: header band with the strip, sticky-free toolbar, grouped card grid, rated list tab */
+   LAYOUT: header band with the key figures, sticky-free toolbar, grouped card grid, rated list tab */
 :root{color-scheme:light dark;--bg:light-dark(#f6f1e7,#0f1b24);--card:light-dark(#fffdf8,#16252f);--ink:light-dark(#14212b,#e9eef1);
 --mute:light-dark(#5b6871,#9fb0bb);--line:light-dark(#e4dccb,#263a47);--sea:light-dark(#0e5a7a,#0b3d54);--seaInk:#f2f7fa;
 --coral:light-dark(#e2573b,#ff7a5c);--sand:light-dark(#efe4cf,#1d3140);--ok:light-dark(#2f7d4f,#6fd19a);--no:light-dark(#a33b2b,#ff8a75)}
@@ -30,12 +30,6 @@ h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 6px;font-weight:
 .kpis{display:flex;flex-wrap:wrap;gap:28px;margin:20px 0 18px}
 .kpi b{display:block;font-size:clamp(30px,5vw,44px);line-height:1;font-weight:700}.kpi span{font-size:14px;opacity:.85}
 .kpi.new b{color:#ffb4a3}
-.strip{display:grid;gap:6px}
-.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;align-items:center;gap:10px;background:none;border:0;color:inherit;
-font:inherit;font-size:14px;text-align:start;padding:3px 0;cursor:pointer;border-radius:6px}
-.bar:hover .fill,.bar.on .fill{background:#ffd9a8}.bar.on{font-weight:700}
-.track{height:14px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden}.fill{height:100%;background:#9fd4ea;border-radius:4px}
-.bar .n{text-align:end;font-variant-numeric:tabular-nums}
 .tools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding-top:18px}
 .tabs{display:flex;gap:4px;background:var(--sand);padding:4px;border-radius:12px;flex-wrap:wrap}
 .tab{border:0;background:none;font:inherit;color:var(--ink);padding:10px 14px;border-radius:9px;cursor:pointer;min-height:44px}
@@ -56,8 +50,19 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .ph{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:-14px -16px 2px;border-radius:13px 13px 0 0;overflow:hidden;
 height:150px;background:var(--sand)}.ph.one{grid-template-columns:1fr}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
-.stripHead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px;opacity:.9;margin-bottom:8px}
-.stripHead button{font:inherit;font-size:14px;color:inherit;background:rgba(255,255,255,.16);border:0;border-radius:99px;padding:6px 12px;min-height:36px;cursor:pointer}
+.dd{position:relative;display:grid;gap:3px;font-size:13px;color:var(--mute)}
+.ddBtn{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 12px;
+min-height:44px;min-width:11em;max-width:16em;text-align:start;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ddBtn.on{border-color:var(--sea);box-shadow:0 0 0 1px var(--sea)}
+.ddPanel{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:30;width:min(300px,calc(100vw - 32px));background:var(--card);
+color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px}
+.ddList{max-height:300px;overflow:auto}
+.ddList label{display:flex;align-items:center;gap:10px;padding:8px 10px;min-height:42px;border-radius:8px;cursor:pointer;font-size:15px}
+.ddList label:hover{background:var(--sand)}.ddList input{width:18px;height:18px;accent-color:var(--sea);flex:none}
+.ddList .c{margin-inline-start:auto;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.ddFoot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:6px;margin-top:4px}
+.ddFoot button{font:inherit;font-size:14px;border:0;border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;background:var(--sand);color:var(--ink)}
+.ddFoot button.go{background:var(--sea);color:var(--seaInk)}
 .top{display:flex;justify-content:space-between;gap:10px;align-items:start}
 .where{font-weight:500;font-size:16px}.price{font-size:24px;font-weight:700;white-space:nowrap}
 .badge{position:absolute;top:-10px;inset-inline-start:14px;background:var(--coral);color:#fff;font-size:12px;border-radius:99px;padding:2px 9px}
@@ -76,7 +81,7 @@ height:150px;background:var(--sand)}.ph.one{grid-template-columns:1fr}
 .rank{display:grid;gap:10px}.rk{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:12px;align-items:start}
 .rk .no{font-size:28px;font-weight:700;color:var(--coral);text-align:center}
 footer{color:var(--mute);font-size:13px}
-@media(max-width:600px){.bar{grid-template-columns:6em minmax(0,1fr) 2.4em}.kpis{gap:18px}}
+@media(max-width:600px){.kpis{gap:18px}}
 </style>
 </head>
 <body>
@@ -88,8 +93,6 @@ footer{color:var(--mute);font-size:13px}
     <div class="kpi"><b id="kAll">–</b><span>דירות שמתאימות לסינון</span></div>
     <div class="kpi"><b id="kMed">–</b><span>מחיר חציוני</span></div>
   </div>
-  <div class="stripHead"><span id="nbNote">סינון לפי אזור: לחצו על שכונה אחת או יותר</span><button id="clearNb" hidden>כל אשדוד</button></div>
-  <div class="strip" id="strip" aria-label="דירות לפי שכונה"></div>
 </div></header>
 
 <main class="band" style="padding-top:0"><div class="wrap">
@@ -98,6 +101,13 @@ footer{color:var(--mute);font-size:13px}
       <button class="tab on" data-tab="all">כל הדירות</button>
       <button class="tab" data-tab="new">חדשות</button>
       <button class="tab" data-tab="rated">המדורגות שלנו</button>
+    </div>
+    <div class="dd" id="dd">אזורים
+      <button type="button" class="ddBtn" id="ddBtn" aria-haspopup="true" aria-expanded="false">כל אשדוד</button>
+      <div class="ddPanel" id="ddPanel" hidden>
+        <div class="ddList" id="ddList" role="group" aria-label="בחירת שכונות"></div>
+        <div class="ddFoot"><button type="button" id="ddClear">נקה בחירה</button><button type="button" class="go" id="ddDone">סגור</button></div>
+      </div>
     </div>
     <label class="f">קיבוץ<select id="group"><option value="nb">לפי שכונה</option><option value="rooms">לפי חדרים</option><option value="price">לפי מחיר</option><option value="none">בלי קיבוץ</option></select></label>
     <label class="f">מיון<select id="sort"><option value="new">החדשות קודם</option><option value="cheap">מחיר עולה</option><option value="exp">מחיר יורד</option></select></label>
@@ -154,11 +164,19 @@ $("flags").addEventListener("click", (e) => {
 document.querySelector(".tabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tab]"); if (!b) return; st.tab = b.dataset.tab; save(); render();
 });
-$("strip").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-nb]"); if (!b) return; const n = b.dataset.nb;
-  st.nbs = st.nbs.includes(n) ? st.nbs.filter((x) => x !== n) : [...st.nbs, n]; save(); render();
+// areas dropdown: tick any number of neighborhoods
+const openDd = (open) => { $("ddPanel").hidden = !open; $("ddBtn").setAttribute("aria-expanded", String(open)); };
+$("ddBtn").addEventListener("click", () => openDd($("ddPanel").hidden));
+$("ddDone").addEventListener("click", () => { openDd(false); $("ddBtn").focus(); });
+$("ddClear").addEventListener("click", () => { st.nbs = []; save(); render(); });
+$("ddList").addEventListener("change", (e) => {
+  const n = e.target.closest("[data-nb]")?.dataset.nb; if (n == null) return;
+  st.nbs = e.target.checked ? [...new Set([...st.nbs, n])] : st.nbs.filter((x) => x !== n);
+  save(); render();
+  document.querySelector(`#ddList [data-nb="${CSS.escape(n)}"]`)?.focus();  // keep keyboard focus after the redraw
 });
-$("clearNb").addEventListener("click", () => { st.nbs = []; save(); render(); });
+document.addEventListener("click", (e) => { if (!$("dd").contains(e.target)) openDd(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("ddPanel").hidden) { openDd(false); $("ddBtn").focus(); } });
 function save() { store.set("dash-filters", st); }
 
 // ---- data shaping ----
@@ -283,11 +301,12 @@ function render() {
   const med = median(list.map((a) => a.price)); $("kMed").textContent = med ? nis(med) : "–";
 
   const counts = {}; for (const a of pool) counts[a.neighborhood] = (counts[a.neighborhood] || 0) + 1;
-  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]); const max = rows[0]?.[1] || 1;
-  $("clearNb").hidden = !st.nbs.length;
-  $("nbNote").textContent = st.nbs.length ? `מסונן לפי: ${st.nbs.join(", ")}` : "סינון לפי אזור: לחצו על שכונה אחת או יותר";
-  $("strip").innerHTML = rows.map(([n, c]) => `<button class="bar ${st.nbs.includes(n) ? "on" : ""}" aria-pressed="${st.nbs.includes(n)}" data-nb="${esc(n)}"><span>${esc(n)}</span><span class="track"><span class="fill" style="width:${(c / max * 100).toFixed(1)}%"></span></span><span class="n">${c}</span></button>`).join("")
-    || `<span style="opacity:.8">${loaded ? "אין דירות בסינון הזה" : loadError ? "" : "טוען דירות…"}</span>`;
+  for (const n of st.nbs) counts[n] ??= 0;  // a ticked area stays in the list even when nothing is in it now
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "he"));
+  $("ddList").innerHTML = rows.map(([n, c]) => `<label><input type="checkbox" data-nb="${esc(n)}" ${st.nbs.includes(n) ? "checked" : ""}><span>${esc(n)}</span><span class="c">${c}</span></label>`).join("")
+    || `<p style="padding:10px;margin:0;color:var(--mute)">${loaded ? "אין דירות" : "טוען…"}</p>`;
+  $("ddBtn").textContent = !st.nbs.length ? "כל אשדוד" : st.nbs.length <= 2 ? st.nbs.join(", ") : `${st.nbs.length} אזורים`;
+  $("ddBtn").classList.toggle("on", st.nbs.length > 0);
 
   if (st.tab === "rated") return renderRated();
   const shown = (st.tab === "new" ? list.filter(isNew) : list).sort(sorter[st.sort]);
