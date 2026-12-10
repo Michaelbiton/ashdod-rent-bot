@@ -287,33 +287,59 @@ function onData(res) {
 // ---- start ----
 let db = null;
 render();
+// Never let one slow step hold up the others: each part starts on its own and gives up after a while.
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+const errText = (e) => e?.code === "server_not_connected" ? `המחבר "${SERVER}" לא מחובר בחשבון הזה`
+  : e?.code === "consent_denied" || e?.code === "permission_denied" ? "לא ניתן אישור לדף להשתמש במחבר"
+  : e?.message || e?.code || "שגיאה בחיבור למחבר";
+function showErr(text) {
+  setMsg("לא הצלחתי לקרוא את הדירות");
+  if (!loaded) $("out").innerHTML = `<div class="msg err">${esc(text)}<br>אם המחבר כבר מחובר, נסו לרענן את הדף ולאשר לו להשתמש במחבר.</div>`;
+}
+
+// 1) apartments: first thing, on its own
 (async () => {
-  const [mcp, dbNs, u] = await Promise.all([claude.use("mcp"), claude.use("db"), claude.use("user")]);
-  db = dbNs; users = u;
-  if (u) me = await u.id().catch(() => null);
-
-  // last visit: per person, private
-  const visitDoc = db && me ? db.collection("data/users/" + me).doc("visit") : null;
-  if (visitDoc) {
-    try { const s = await visitDoc.get(); prevVisit = s.exists ? Date.parse(s.data().at) : 0;
-          await visitDoc.set({ at: new Date().toISOString() }); } catch { prevVisit = store.get("dash-visit", 0); }
-  } else { prevVisit = store.get("dash-visit", 0); }
-  store.set("dash-visit", Date.now());
-  if (db) db.collection("ratings").onSnapshot((snap) => applyRatings(snap.docs), () => {});
-
-  if (!mcp) { setMsg("המחבר לדירות לא זמין בתצוגה הזו"); $("out").innerHTML = `<div class="msg err">כדי לראות דירות צריך לחבר ב-claude.ai את המחבר "${SERVER}" ולאשר לדף הזה להשתמש בו.</div>`; return; }
-  const timer = setTimeout(() => { if (!loaded) setMsg("הטעינה לוקחת יותר מהרגיל…"); }, 10000);
-  mcp.watchTool(SERVER, "apartments", { days: 21 }, (ev) => {
-    if (ev.type === "data") { clearTimeout(timer); onData(ev.result); }
-    else if (ev.type === "error") { clearTimeout(timer); setMsg("לא הצלחתי לקרוא את הדירות"); if (!loaded) $("out").innerHTML = `<div class="msg err">${esc(ev.error?.message || "שגיאה בחיבור למחבר")}</div>`; }
-  }, { refetchInterval: 120000 });
+  setScan("טוען דירות…", true);
+  let mcp = null;
+  try { mcp = await within(claude.use("mcp"), 30000); } catch {}
+  if (!mcp) { showErr(`המחבר "${SERVER}" לא זמין כאן. צריך לחבר אותו ב-claude.ai ולאשר לדף הזה להשתמש בו.`); return; }
+  const slow = setTimeout(() => { if (!loaded) setScan("ממתין לתשובה מהמחבר… אם מופיעה בקשת אישור, אשרו אותה", true); }, 8000);
+  const loadOnce = () => mcp.callTool(SERVER, "apartments", { days: 21 }).then((r) => { clearTimeout(slow); onData(r); })
+    .catch((e) => { clearTimeout(slow); showErr(errText(e)); });
+  if (typeof mcp.watchTool === "function") {
+    try {
+      mcp.watchTool(SERVER, "apartments", { days: 21 }, (ev) => {
+        if (ev?.type === "data") { clearTimeout(slow); onData(ev.result); }
+        else if (ev?.type === "error") { clearTimeout(slow); showErr(errText(ev.error)); }
+      }, { refetchInterval: 120000 });
+    } catch { loadOnce(); }
+  } else { loadOnce(); }
+  setTimeout(() => { if (!loaded) loadOnce(); }, 20000); // the watch never answered: ask directly once
 
   try {
-    const r = payloadOf(await mcp.callTool(SERVER, "refresh_scan", {}));
+    const r = payloadOf(await within(mcp.callTool(SERVER, "refresh_scan", {}), 30000));
     if (r?.started) setScan("מתבצעת סריקה חדשה — דירות חדשות יופיעו כאן תוך כמה דקות", true);
     else if (r?.reason === "recent") setScan(`סריקה רצה לפני זמן קצר · אפשר לרענן שוב בעוד ${r.retry_in_minutes} דק׳`, false);
     else setScan("מציג את הסריקה האחרונה", false);
-  } catch (e) { setScan("מציג את הסריקה האחרונה", false); }
+  } catch { if (loaded) setScan("מציג את הסריקה האחרונה", false); }
+})();
+
+// 2) who is looking, last visit and shared ratings: added when ready, never blocks the list
+(async () => {
+  prevVisit = store.get("dash-visit", 0);
+  try {
+    const [dbNs, u] = await within(Promise.all([claude.use("db"), claude.use("user")]), 30000);
+    db = dbNs; users = u;
+    if (u) me = await within(u.id(), 10000).catch(() => null);
+    if (db && me) {
+      const visitDoc = db.collection("data/users/" + me).doc("visit");
+      const s = await within(visitDoc.get(), 10000).catch(() => null);
+      if (s) { prevVisit = s.exists ? Date.parse(s.data().at) || 0 : 0; visitDoc.set({ at: new Date().toISOString() }).catch(() => {}); }
+    }
+    if (db) db.collection("ratings").onSnapshot((snap) => applyRatings(snap.docs), () => {});
+  } catch {}
+  store.set("dash-visit", Date.now());
+  render();
 })();
 }
 </script>
