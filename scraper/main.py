@@ -228,6 +228,7 @@ def main():
             db.kv_set(f"last_run:{src.NAME}", datetime.now(timezone.utc).isoformat())
         if run_source(src, db, tg, session, searches, recent, admin):
             backfill(src.NAME, db, tg, searches, recent)
+    db.kv_set("last_scan_finished", datetime.now(timezone.utc).isoformat())  # shown on the dashboard
 
 
 if __name__ == "__main__":

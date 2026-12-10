@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דירות להשכרה באשדוד</title>
+<meta name="claude:search" content="לוח דירות להשכרה שמתעדכן מכמה אתרי מודעות ומקבוצות פייסבוק. אפשר לסנן לפי רובע, חדרים ומחיר, לקבץ את הדירות, לסמן מה חדש מאז הביקור האחרון ולדרג דירות בכוכבים. נראה כמו חלון של משרד תיווך עם פס של כמות דירות לפי שכונה וכרטיסי מודעה.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a practical work tool, calm and quick to scan
+   IDEA: the window of a real-estate office by the sea, cards pinned in rows by neighborhood
+   PICTURE: the strip of apartments per neighborhood, which is also the main filter
+   COLOUR and TYPE: sea blue field, sand ground, coral for "new" and stars; Rubik
+   LAYOUT: header band with the strip, sticky-free toolbar, grouped card grid, rated list tab */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e7,#0f1b24);--card:light-dark(#fffdf8,#16252f);--ink:light-dark(#14212b,#e9eef1);
+--mute:light-dark(#5b6871,#9fb0bb);--line:light-dark(#e4dccb,#263a47);--sea:light-dark(#0e5a7a,#0b3d54);--seaInk:#f2f7fa;
+--coral:light-dark(#e2573b,#ff7a5c);--sand:light-dark(#efe4cf,#1d3140);--ok:light-dark(#2f7d4f,#6fd19a);--no:light-dark(#a33b2b,#ff8a75)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.hero{background:var(--sea);color:var(--seaInk)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.status{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:15px;opacity:.92}
+.pill{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border-radius:99px;padding:4px 12px}
+.dot{width:8px;height:8px;border-radius:50%;background:#7fd3ff}.dot.busy{background:var(--coral);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.dot.busy{animation:none}}
+.kpis{display:flex;flex-wrap:wrap;gap:28px;margin:20px 0 18px}
+.kpi b{display:block;font-size:clamp(30px,5vw,44px);line-height:1;font-weight:700}.kpi span{font-size:14px;opacity:.85}
+.kpi.new b{color:#ffb4a3}
+.strip{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;align-items:center;gap:10px;background:none;border:0;color:inherit;
+font:inherit;font-size:14px;text-align:start;padding:3px 0;cursor:pointer;border-radius:6px}
+.bar:hover .fill,.bar.on .fill{background:#ffd9a8}.bar.on{font-weight:700}
+.track{height:14px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden}.fill{height:100%;background:#9fd4ea;border-radius:4px}
+.bar .n{text-align:end;font-variant-numeric:tabular-nums}
+.tools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding-top:18px}
+.tabs{display:flex;gap:4px;background:var(--sand);padding:4px;border-radius:12px;flex-wrap:wrap}
+.tab{border:0;background:none;font:inherit;color:var(--ink);padding:10px 14px;border-radius:9px;cursor:pointer;min-height:44px}
+.tab.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:700}
+label.f{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+select,input[type=number],input[type=search]{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);
+border-radius:9px;padding:8px 10px;min-height:44px}
+input[type=number]{width:7.5em}input[type=search]{width:12em}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;border-radius:99px;padding:8px 12px;
+min-height:40px;cursor:pointer}.chip.on{background:var(--sea);color:var(--seaInk);border-color:var(--sea)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.group{margin-top:26px}.gh{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--line);padding-bottom:6px;margin-bottom:12px}
+.gh h2{font-size:22px;margin:0}.gh span{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px;position:relative}
+.card.isnew{border-color:var(--coral);box-shadow:0 0 0 1px var(--coral)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.where{font-weight:500;font-size:16px}.price{font-size:24px;font-weight:700;white-space:nowrap}
+.badge{position:absolute;top:-10px;inset-inline-start:14px;background:var(--coral);color:#fff;font-size:12px;border-radius:99px;padding:2px 9px}
+.specs,.dates,.src{font-size:14px;color:var(--mute)}
+.am{display:flex;flex-wrap:wrap;gap:5px;font-size:13px}.am span{border-radius:6px;padding:2px 7px;background:var(--sand)}
+.am .y{color:var(--ok)}.am .x{color:var(--no);text-decoration:line-through}
+.desc{font-size:14px;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.src a{color:var(--sea);font-weight:500}:root[data-theme=dark] .src a{color:#7fd3ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .src a{color:#7fd3ff}}
+.rate{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.star{border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--line);padding:6px 3px;min-width:36px;min-height:40px}
+.star.on{color:var(--coral)}.rate small{color:var(--mute);margin-inline-start:6px;font-size:13px}
+.note{width:100%;font:inherit;font-size:16px;border:1px dashed var(--line);border-radius:8px;padding:6px 8px;background:transparent;color:var(--ink)}
+.empty,.msg{padding:28px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:14px;margin-top:20px}
+.msg.err{color:var(--no)}
+.rank{display:grid;gap:10px}.rk{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:12px;align-items:start}
+.rk .no{font-size:28px;font-weight:700;color:var(--coral);text-align:center}
+footer{color:var(--mute);font-size:13px}
+@media(max-width:600px){.bar{grid-template-columns:6em minmax(0,1fr) 2.4em}.kpis{gap:18px}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="wrap">
+  <h1>דירות להשכרה באשדוד</h1>
+  <div class="status"><span class="pill"><i class="dot" id="dot"></i><span id="scan">מתחבר…</span></span><span id="upd"></span></div>
+  <div class="kpis">
+    <div class="kpi new"><b id="kNew">–</b><span>חדשות מאז הביקור הקודם</span></div>
+    <div class="kpi"><b id="kAll">–</b><span>דירות שמתאימות לסינון</span></div>
+    <div class="kpi"><b id="kMed">–</b><span>מחיר חציוני</span></div>
+  </div>
+  <div class="strip" id="strip" aria-label="דירות לפי שכונה"></div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <div class="tools">
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-tab="all">כל הדירות</button>
+      <button class="tab" data-tab="new">חדשות</button>
+      <button class="tab" data-tab="rated">המדורגות שלנו</button>
+    </div>
+    <label class="f">קיבוץ<select id="group"><option value="nb">לפי שכונה</option><option value="rooms">לפי חדרים</option><option value="price">לפי מחיר</option><option value="none">בלי קיבוץ</option></select></label>
+    <label class="f">מיון<select id="sort"><option value="new">החדשות קודם</option><option value="cheap">מחיר עולה</option><option value="exp">מחיר יורד</option></select></label>
+    <label class="f">חדרים מ-<select id="rmin"></select></label>
+    <label class="f">עד<select id="rmax"></select></label>
+    <label class="f">מחיר עד (₪)<input type="number" id="pmax" step="250" min="0" placeholder="ללא"></label>
+    <label class="f">חיפוש<input type="search" id="q" placeholder="רחוב, מילה…"></label>
+  </div>
+  <div class="chips" id="flags" style="margin-top:12px"></div>
+  <div id="out"></div>
+  <footer style="margin-top:30px">המודעות נאספות מיד2, הומלס, קומו וקבוצות פייסבוק ציבוריות. דירה שפורסמה בכמה מקומות מופיעה פעם אחת. תמונות לא מוצגות כאן — הן בקישור למודעה.</footer>
+</div></main>
+
+<script>
+{
+const SERVER = "Ashdod Rentals";
+const FLAGS = [["has_mamad","ממ״ד"],["has_balcony","מרפסת"],["has_parking","חניה"],["has_elevator","מעלית"],["no_broker","בלי תיווך"]];
+const SRC = {yad2:"יד2",homeless:"הומלס",komo:"קומו",facebook:"פייסבוק"};
+const ROOMS = [1,1.5,2,2.5,3,3.5,4,4.5,5,6];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nis = (n) => Number(n).toLocaleString("en-US") + " ₪";
+const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://")) ? u : null;
+
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const st = Object.assign({ tab: "all", group: "nb", sort: "new", rmin: "", rmax: "", pmax: "", q: "", flags: [], nb: "" },
+                         store.get("dash-filters", {}));
+let apts = [], lastScan = null, prevVisit = null, ratings = {}, me = null, users = null, loaded = false;
+
+// ---- controls ----
+for (const [id, label] of [["rmin","הכל"],["rmax","הכל"]]) $(id).innerHTML = `<option value="">${label}</option>` + ROOMS.map((r) => `<option>${r}</option>`).join("");
+for (const id of ["group","sort","rmin","rmax","pmax","q"]) {
+  $(id).value = st[id];
+  $(id).addEventListener("input", () => { st[id] = $(id).value; save(); render(); });
+}
+$("flags").innerHTML = FLAGS.map(([k, l]) => `<button class="chip" data-f="${k}">${l}</button>`).join("");
+$("flags").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  const f = b.dataset.f; st.flags = st.flags.includes(f) ? st.flags.filter((x) => x !== f) : [...st.flags, f]; save(); render();
+});
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tab]"); if (!b) return; st.tab = b.dataset.tab; save(); render();
+});
+$("strip").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-nb]"); if (!b) return; st.nb = st.nb === b.dataset.nb ? "" : b.dataset.nb; save(); render();
+});
+function save() { store.set("dash-filters", st); }
+
+// ---- data shaping ----
+const isNew = (a) => prevVisit && a.first_seen && Date.parse(a.first_seen) > prevVisit;
+function passes(a, ignoreNb) {
+  if (!ignoreNb && st.nb && a.neighborhood !== st.nb) return false;
+  if (st.rmin && (a.rooms == null || a.rooms < +st.rmin)) return false;
+  if (st.rmax && (a.rooms == null || a.rooms > +st.rmax)) return false;
+  if (st.pmax && a.price > +st.pmax) return false;
+  for (const f of st.flags) {
+    if (f === "no_broker" ? a.is_broker === true : a[f] === false) return false;
+  }
+  if (st.q) { const t = [a.street, a.neighborhood, a.description, a.title].join(" ").toLowerCase(); if (!t.includes(st.q.toLowerCase())) return false; }
+  return true;
+}
+const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+function bucket(a) {
+  if (st.group === "nb") return a.neighborhood || "לא ידוע";
+  if (st.group === "rooms") return a.rooms == null ? "לא צוין" : a.rooms <= 2 ? "עד 2 חדרים" : a.rooms >= 5 ? "5 חדרים ומעלה" : `${a.rooms} חדרים`;
+  if (st.group === "price") { const k = Math.floor(a.price / 1000); return k < 4 ? "עד 4,000 ₪" : k >= 8 ? "8,000 ₪ ומעלה" : `${(k * 1000).toLocaleString("en-US")}–${((k + 1) * 1000).toLocaleString("en-US")} ₪`; }
+  return "";
+}
+const sorter = { new: (a, b) => Date.parse(b.first_seen) - Date.parse(a.first_seen), cheap: (a, b) => a.price - b.price, exp: (a, b) => b.price - a.price };
+const keyOf = (a) => "g" + (a.group_id || a.id);
+
+function when(iso) {
+  if (!iso) return null; const d = new Date(iso); if (isNaN(d)) return null;
+  const days = Math.floor((new Date().setHours(0,0,0,0) - new Date(d).setHours(0,0,0,0)) / 864e5);
+  const t = d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
+  return days <= 0 ? `היום ${t}` : days === 1 ? `אתמול ${t}` : days < 7 ? `לפני ${days} ימים` : d.toLocaleDateString("he-IL");
+}
+
+// ---- render ----
+function card(a, rankNo) {
+  const k = keyOf(a), r = ratings[k] || {}, mine = (me && r.by?.[me]) || {};
+  const where = [a.neighborhood, [a.street, a.house_number].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+  const specs = [a.rooms != null && `${a.rooms} חד׳`, a.floor != null && `קומה ${a.floor}`, a.sqm && `${a.sqm} מ״ר`, a.entry_date && `כניסה: ${a.entry_date}`].filter(Boolean).map(esc).join(" · ");
+  const am = FLAGS.slice(0, 4).map(([f, l]) => `<span class="${a[f] === true ? "y" : a[f] === false ? "x" : ""}">${a[f] == null ? "?" : ""} ${l}</span>`).join("")
+    + (a.is_broker == null ? "" : `<span>${a.is_broker ? "תיווך" : "פרטי"}</span>`);
+  const pub = when(a.published_at), bump = when(a.bumped_at);
+  const dates = [pub && `פורסם ${pub}`, bump && bump !== pub && (a.source === "yad2" ? `הוקפץ ${bump}` : `עודכן ${bump}`), `נמצא ${when(a.first_seen)}`].filter(Boolean).map(esc).join(" · ");
+  const links = [[a.source, a.url], ...(a.also || []).map((x) => [x.source, x.url])]
+    .map(([s, u]) => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(SRC[s] || s)}</a>` : esc(SRC[s] || s)).join(" · ");
+  const avg = r.count ? ` <small>ממוצע ${r.avg.toFixed(1)} · ${r.count} דירוגים${r.names ? " · " + esc(r.names) : ""}</small>` : "";
+  const stars = [1,2,3,4,5].map((n) => `<button class="star ${n <= (mine.stars || 0) ? "on" : ""}" data-star="${n}" data-k="${k}" aria-label="${n} כוכבים">★</button>`).join("");
+  const body = `<article class="card ${isNew(a) ? "isnew" : ""}">
+    ${isNew(a) ? '<span class="badge">חדש</span>' : ""}
+    <div class="top"><div class="where">${esc(where || "אשדוד")}</div><div class="price">${esc(nis(a.price))}</div></div>
+    ${specs ? `<div class="specs">${specs}</div>` : ""}
+    <div class="am">${am}</div>
+    ${a.description ? `<p class="desc">${esc(a.description)}</p>` : ""}
+    <div class="dates">${dates}</div>
+    <div class="src">מקור: ${links}</div>
+    <div class="rate">${stars}${avg}</div>
+    ${mine.stars ? `<input class="note" data-note="${k}" placeholder="הערה שלי (למשל: לבקר ביום ראשון)" value="${esc(mine.note || "")}">` : ""}
+  </article>`;
+  return rankNo ? `<div class="rk"><div class="no">${rankNo}</div>${body}</div>` : body;
+}
+
+function render() {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
+  document.querySelectorAll("[data-f]").forEach((b) => b.classList.toggle("on", st.flags.includes(b.dataset.f)));
+  const pool = apts.filter((a) => passes(a, true));
+  const list = pool.filter((a) => passes(a, false));
+  $("kNew").textContent = prevVisit ? apts.filter(isNew).length : "–";
+  $("kAll").textContent = loaded ? list.length : "–";
+  const med = median(list.map((a) => a.price)); $("kMed").textContent = med ? nis(med) : "–";
+
+  const counts = {}; for (const a of pool) counts[a.neighborhood] = (counts[a.neighborhood] || 0) + 1;
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]); const max = rows[0]?.[1] || 1;
+  $("strip").innerHTML = rows.map(([n, c]) => `<button class="bar ${st.nb === n ? "on" : ""}" data-nb="${esc(n)}"><span>${esc(n)}</span><span class="track"><span class="fill" style="width:${(c / max * 100).toFixed(1)}%"></span></span><span class="n">${c}</span></button>`).join("")
+    || `<span style="opacity:.8">${loaded ? "אין דירות בסינון הזה" : "טוען דירות…"}</span>`;
+
+  if (st.tab === "rated") return renderRated();
+  const shown = (st.tab === "new" ? list.filter(isNew) : list).sort(sorter[st.sort]);
+  if (!loaded) { $("out").innerHTML = ""; return; }
+  if (!shown.length) { $("out").innerHTML = `<div class="empty">${st.tab === "new" ? "אין דירות חדשות מאז הביקור הקודם בסינון הזה." : "אין דירות שמתאימות לסינון. נסה להרחיב את טווח המחיר או החדרים."}</div>`; return; }
+  if (st.group === "none") { $("out").innerHTML = `<div class="grid" style="margin-top:20px">${shown.map((a) => card(a)).join("")}</div>`; return; }
+  const groups = new Map(); for (const a of shown) { const g = bucket(a); groups.set(g, [...(groups.get(g) || []), a]); }
+  const order = [...groups.entries()].sort((a, b) => st.group === "nb" ? b[1].length - a[1].length : median(a[1].map((x) => x.price)) - median(b[1].map((x) => x.price)));
+  $("out").innerHTML = order.map(([g, xs]) => `<section class="group"><div class="gh"><h2>${esc(g)}</h2><span>${xs.length} דירות · חציון ${esc(nis(median(xs.map((x) => x.price))))}</span></div><div class="grid">${xs.map((a) => card(a)).join("")}</div></section>`).join("");
+}
+
+function renderRated() {
+  const live = new Map(apts.map((a) => [keyOf(a), a]));
+  const rated = Object.entries(ratings).filter(([, r]) => r.count).map(([k, r]) => ({ ...(live.get(k) || r.snap || {}), _avg: r.avg, _k: k }))
+    .filter((a) => a.price).sort((a, b) => b._avg - a._avg || a.price - b.price);
+  $("out").innerHTML = rated.length
+    ? `<div class="rank" style="margin-top:20px">${rated.map((a, i) => card(a, i + 1)).join("")}</div>`
+    : `<div class="empty">עוד לא דירגתם דירות. לחצו על הכוכבים בכרטיס כדי לשמור דירה כאן לתמיד.</div>`;
+}
+
+// ---- ratings (shared) ----
+function setRating(k, stars, note) {
+  if (!db || !me) { setMsg("כדי לדרג צריך להיות מחובר ל-claude.ai."); return; }
+  const a = apts.find((x) => keyOf(x) === k) || ratings[k]?.snap;
+  const snap = a && { neighborhood: a.neighborhood, street: a.street, house_number: a.house_number, rooms: a.rooms, floor: a.floor,
+    sqm: a.sqm, price: a.price, url: a.url, source: a.source, also: a.also || [], first_seen: a.first_seen, id: a.id, group_id: a.group_id,
+    has_mamad: a.has_mamad, has_balcony: a.has_balcony, has_parking: a.has_parking, has_elevator: a.has_elevator, is_broker: a.is_broker };
+  const doc = db.collection("ratings").doc(`${k}__${me}`);
+  (stars ? doc.set({ k, uid: me, stars, note: note || "", at: new Date().toISOString(), snap }) : doc.delete())
+    .catch(() => setMsg("השמירה לא הצליחה. ייתכן שאין לך הרשאת עריכה לדף הזה."));
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-star]"); if (!b) return;
+  const k = b.dataset.k, n = +b.dataset.star, cur = ratings[k]?.by?.[me]?.stars;
+  setRating(k, cur === n ? 0 : n, ratings[k]?.by?.[me]?.note);  // clicking your current rating again clears it
+});
+document.addEventListener("change", (e) => {
+  const i = e.target.closest("[data-note]"); if (!i) return;
+  const k = i.dataset.note; setRating(k, ratings[k]?.by?.[me]?.stars || 0, i.value.slice(0, 200));
+});
+async function applyRatings(docs) {
+  const by = {};
+  for (const d of docs) { const v = d.data(); if (!v?.k || !v.stars) continue; (by[v.k] ||= { by: {}, snap: v.snap }).by[v.uid] = v; }
+  const ids = [...new Set(Object.values(by).flatMap((r) => Object.keys(r.by)))];
+  const profiles = users && ids.length ? await users.profiles(ids).catch(() => ({})) : {};
+  for (const r of Object.values(by)) {
+    const vs = Object.values(r.by); r.count = vs.length; r.avg = vs.reduce((s, v) => s + v.stars, 0) / vs.length;
+    r.names = Object.keys(r.by).map((id) => profiles[id]?.name || "").filter(Boolean).join(", ");
+  }
+  ratings = by; render();
+}
+
+// ---- status ----
+function setScan(text, busy) { $("scan").textContent = text; $("dot").classList.toggle("busy", !!busy); }
+function setMsg(text) { setScan(text, false); }
+function payloadOf(res) {
+  let p = res?.payload ?? res;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch { return null; } }
+  if (p?.structuredContent) p = p.structuredContent;
+  if (!p?.apartments && p?.content?.[0]?.text) { try { p = JSON.parse(p.content[0].text); } catch { return null; } }
+  return p;
+}
+function onData(res) {
+  const p = payloadOf(res); if (!p?.apartments) return;
+  apts = p.apartments.filter((a) => a.price && a.neighborhood); lastScan = p.last_scan_finished; loaded = true;
+  $("upd").textContent = lastScan ? `סריקה אחרונה הסתיימה ${when(lastScan)}` : "";
+  render();
+}
+
+// ---- start ----
+let db = null;
+render();
+(async () => {
+  const [mcp, dbNs, u] = await Promise.all([claude.use("mcp"), claude.use("db"), claude.use("user")]);
+  db = dbNs; users = u;
+  if (u) me = await u.id().catch(() => null);
+
+  // last visit: per person, private
+  const visitDoc = db && me ? db.collection("data/users/" + me).doc("visit") : null;
+  if (visitDoc) {
+    try { const s = await visitDoc.get(); prevVisit = s.exists ? Date.parse(s.data().at) : 0;
+          await visitDoc.set({ at: new Date().toISOString() }); } catch { prevVisit = store.get("dash-visit", 0); }
+  } else { prevVisit = store.get("dash-visit", 0); }
+  store.set("dash-visit", Date.now());
+  if (db) db.collection("ratings").onSnapshot((snap) => applyRatings(snap.docs), () => {});
+
+  if (!mcp) { setMsg("המחבר לדירות לא זמין בתצוגה הזו"); $("out").innerHTML = `<div class="msg err">כדי לראות דירות צריך לחבר ב-claude.ai את המחבר "${SERVER}" ולאשר לדף הזה להשתמש בו.</div>`; return; }
+  const timer = setTimeout(() => { if (!loaded) setMsg("הטעינה לוקחת יותר מהרגיל…"); }, 10000);
+  mcp.watchTool(SERVER, "apartments", { days: 21 }, (ev) => {
+    if (ev.type === "data") { clearTimeout(timer); onData(ev.result); }
+    else if (ev.type === "error") { clearTimeout(timer); setMsg("לא הצלחתי לקרוא את הדירות"); if (!loaded) $("out").innerHTML = `<div class="msg err">${esc(ev.error?.message || "שגיאה בחיבור למחבר")}</div>`; }
+  }, { refetchInterval: 120000 });
+
+  try {
+    const r = payloadOf(await mcp.callTool(SERVER, "refresh_scan", {}));
+    if (r?.started) setScan("מתבצעת סריקה חדשה — דירות חדשות יופיעו כאן תוך כמה דקות", true);
+    else if (r?.reason === "recent") setScan(`סריקה רצה לפני זמן קצר · אפשר לרענן שוב בעוד ${r.retry_in_minutes} דק׳`, false);
+    else setScan("מציג את הסריקה האחרונה", false);
+  } catch (e) { setScan("מציג את הסריקה האחרונה", false); }
+})();
+}
+</script>
+</body>
+</html>

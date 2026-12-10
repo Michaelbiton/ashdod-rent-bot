@@ -1,6 +1,8 @@
 // Telegram bot for the Ashdod rent alerts: menus for managing searches, alert buttons, admin approvals.
 // Runs as a Cloudflare Worker. Telegram calls POST /webhook; open GET /setup?key=<secret> once to register it.
 
+import { handleMcp } from "./mcp.js";
+
 // Keep in sync with NEIGHBORHOODS in scraper/normalize.py
 const QUARTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט", "י", "יא", "יב", "יג", "טו", "טז", "יז"];
 export const NEIGHBORHOODS = [...QUARTERS.map((q) => `רובע ${q}`), "מרינה", "סיטי", "קרית איתנים", "בקמה"];
@@ -18,6 +20,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/setup") return setup(url, env);
+    if (env.MCP_PATH_SECRET && url.pathname === `/mcp/${env.MCP_PATH_SECRET}`) {
+      return handleMcp(request, env, triggerScrape);
+    }
     if (url.pathname === "/scrape") {
       if (url.searchParams.get("key") !== env.TELEGRAM_WEBHOOK_SECRET) return new Response("forbidden", { status: 403 });
       return new Response(`github dispatch: ${await triggerScrape(env)}`);
