@@ -117,6 +117,32 @@ def test_dedupe_by_neighborhood_rooms_price_floor():
                                neighborhood="רובע א"), [a]) is None
 
 
+def test_dedupe_same_address_despite_different_rooms():
+    # Rogozin 70: one owner, two ads, "3 rooms" in one and "4.5" in the other; same floor and price
+    a = L(source="komo", source_id="816", neighborhood="רובע ד", street="רוגוזין", house_number="70",
+          rooms=3.0, floor=5, price=5600, description="מפרטי! קרוב מאוד לים")
+    a.group_id = 816
+    b = L(source="yad2", source_id="x", neighborhood="רובע ד", street="רוגוזין", house_number="70",
+          rooms=4.5, floor=5, price=5600, description="דירה מקסימה ומרוהטת חלקית, 4.5 חדרים")
+    assert dedupe.find_group(b, [a]) == 816
+    # different floor in the same building is a different apartment
+    c = L(source="yad2", source_id="y", neighborhood="רובע ד", street="רוגוזין", house_number="70",
+          rooms=4.5, floor=2, price=5600)
+    assert dedupe.find_group(c, [a]) is None
+
+
+def test_regroup_merges_existing_groups():
+    rows = []
+    for gid, rooms, src in [(816, 3.0, "komo"), (820, 4.5, "komo"), (816, 3.0, "yad2"), (820, 4.5, "yad2")]:
+        l = L(source=src, source_id=f"{src}{rooms}", neighborhood="רובע ד", street="רוגוזין", house_number="70",
+              rooms=rooms, floor=5, price=5600)
+        l.group_id = gid
+        rows.append(l)
+    other = L(source="komo", source_id="z", street="תל חי", house_number="3", price=4000)
+    other.group_id = 900
+    assert dedupe.regroup(rows + [other]) == {820: 816}
+
+
 def test_median():
     recent = [L(source_id=str(i), price=p) for i, p in enumerate([4000, 4500, 5000, 5500, 6000])]
     assert dedupe.median_price(L(), recent) == (5000, "רובע טו")

@@ -77,6 +77,11 @@ class DB:
             self.update("listings", {"group_id": listing.id}, id=listing.id)
         return listing
 
+    def merge_groups(self, moves: dict[int, int]) -> None:
+        """Point every listing of an old group at the group it was merged into."""
+        for old, new in moves.items():
+            self.update("listings", {"group_id": new}, group_id=old)
+
     def group_alerts(self, group_id: int) -> list[dict]:
         return self.select("alerts", group_id=f"eq.{group_id}", select="id,chat_id,message_id,status")
 
