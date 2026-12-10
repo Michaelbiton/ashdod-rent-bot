@@ -24,21 +24,42 @@ def similar_text(a: str | None, b: str | None) -> bool:
     return m.quick_ratio() >= TEXT_SIMILARITY and m.ratio() >= TEXT_SIMILARITY
 
 
+_STREET_WORDS = {"רחוב", "רח", "שד", "שדרות", "שדרת", "דרך"}
+
+
+def _street_key(s: str) -> str:
+    """'שד' הרצל' / 'שדרות הרצל' -> 'הרצל'; word order ignored ('המלך חזקיה' = 'חזקיה המלך')."""
+    words = re.sub(r"[^\w\s]", " ", s).split()
+    return " ".join(sorted(w for w in words if w not in _STREET_WORDS))
+
+
+def same_street(a: str, b: str) -> bool:
+    ka, kb = _street_key(a), _street_key(b)
+    return ka == kb or SequenceMatcher(None, ka, kb).ratio() >= 0.8  # 'מיימון' vs 'מימון'
+
+
+def conflict(a: Listing, b: Listing) -> bool:
+    """Facts known on both sides that disagree: such listings are never one apartment."""
+    return bool(
+        (a.neighborhood and b.neighborhood and a.neighborhood != b.neighborhood)
+        or (a.street and b.street and not same_street(a.street, b.street))
+        or (a.house_number and b.house_number and a.house_number != b.house_number)
+        # two flats in one building; agents reuse one text and one phone for a whole project
+        or (a.floor is not None and b.floor is not None and a.floor != b.floor)
+    )
+
+
 def same_apartment(a: Listing, b: Listing) -> bool:
     if a.source == b.source and a.source_id == b.source_id:
         return True
-    if a.neighborhood and b.neighborhood and a.neighborhood != b.neighborhood:
+    if conflict(a, b) or not _close_price(a.price, b.price):
         return False
-    if not _close_price(a.price, b.price):
-        return False
-    if a.floor is not None and b.floor is not None and a.floor != b.floor:
-        return False  # two flats in one building; agents reuse one text and one phone for a whole project
     # Strong signs win even when the room counts differ: owners often type 3 in one ad and 4.5 in another.
     if a.phone and a.phone == b.phone:
         return True
     if similar_text(a.description, b.description):
         return True
-    if (a.street and a.street == b.street and a.house_number and a.house_number == b.house_number
+    if (a.street and b.street and a.house_number and a.house_number == b.house_number
             and a.floor is not None and a.floor == b.floor and a.price == b.price):
         return True
     if a.rooms is not None and b.rooms is not None and a.rooms != b.rooms:
@@ -47,7 +68,7 @@ def same_apartment(a: Listing, b: Listing) -> bool:
     if (a.neighborhood and a.rooms is not None and a.price == b.price
             and a.floor is not None and a.floor == b.floor):
         return True
-    if not (a.street and a.street == b.street):
+    if not (a.street and b.street):
         return False
     # Same street and price: also need the house number, or the same floor when one side has no number.
     if a.house_number and b.house_number:
@@ -70,8 +91,9 @@ def regroup(listings: list[Listing]) -> dict[int, int]:
     attached); otherwise it takes the id of its own oldest listing.
     Returns {listing_id: new_group_id} for the listings whose group changes.
     """
-    items = [l for l in listings if l.id and l.group_id]
+    items = sorted({l.id: l for l in listings if l.id and l.group_id}.values(), key=lambda l: l.id)  # oldest first
     parent = {l.id: l.id for l in items}
+    comp = {l.id: [l] for l in items}  # members of each root, to refuse a merge that a chain would force
 
     def root(x: int) -> int:
         while parent[x] != x:
@@ -82,18 +104,21 @@ def regroup(listings: list[Listing]) -> dict[int, int]:
     for i, a in enumerate(items):
         for b in items[i + 1:]:
             ra, rb = root(a.id), root(b.id)
-            if ra != rb and same_apartment(a, b):
-                parent[max(ra, rb)] = min(ra, rb)
+            if ra == rb or not same_apartment(a, b):
+                continue
+            # A post with no street can match two listings on different streets; never join those through it.
+            if any(conflict(x, y) for x in comp[ra] for y in comp[rb]):
+                continue
+            keep, drop = min(ra, rb), max(ra, rb)
+            parent[drop] = keep
+            comp[keep] += comp.pop(drop)
 
-    members: dict[int, list[Listing]] = {}
-    for l in items:
-        members.setdefault(root(l.id), []).append(l)
     changes = {}
-    for comp in members.values():
-        ids = {l.id for l in comp}
-        anchored = [l.group_id for l in comp if l.group_id in ids]  # groups whose first listing is here
+    for members in comp.values():
+        ids = {l.id for l in members}
+        anchored = [l.group_id for l in members if l.group_id in ids]  # groups whose first listing is here
         group = min(anchored) if anchored else min(ids)
-        changes.update({l.id: group for l in comp if l.group_id != group})
+        changes.update({l.id: group for l in members if l.group_id != group})
     return changes
 
 

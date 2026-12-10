@@ -173,6 +173,22 @@ def test_regroup_keeps_groups_whose_first_listing_is_old():
     assert dedupe.regroup(rows) == {738: 738, 777: 295}
 
 
+def test_streets_and_chains():
+    base = dict(neighborhood="רובע ג", rooms=3.0, floor=1, price=3100)
+    a = G(1, 1, source="komo", source_id="a", street="אגדיר", **base)
+    b = G(2, 2, source="komo", source_id="b", street="יוספטל", **base)
+    fb = G(3, 3, source="facebook", source_id="c", street=None, **base)   # matches both: no street
+    assert not dedupe.same_apartment(a, b)                                # different streets
+    assert dedupe.same_apartment(a, fb) and dedupe.same_apartment(b, fb)
+    groups = dedupe.regroup([a, b, fb])
+    assert groups.get(2, 2) != groups.get(1, 1)                           # the post can't chain them together
+    # spelling and word order of one street
+    assert dedupe.same_street("המלך חזקיה", "חזקיה המלך")
+    assert dedupe.same_street("שד הרצל", "שדרות הרצל")
+    assert dedupe.same_street("הרב מיימון", "הרב מימון")
+    assert not dedupe.same_street("הר גלבוע", "הר ציון")
+
+
 def test_median():
     recent = [L(source_id=str(i), price=p) for i, p in enumerate([4000, 4500, 5000, 5500, 6000])]
     assert dedupe.median_price(L(), recent) == (5000, "רובע טו")
