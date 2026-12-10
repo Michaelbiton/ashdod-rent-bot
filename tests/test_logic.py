@@ -137,9 +137,11 @@ def G(lid, gid, **kw):
 
 
 def test_regroup_merges_existing_groups():
-    rog = dict(neighborhood="רובע ד", street="רוגוזין", house_number="70", floor=5, price=5600)
-    rows = [G(816, 816, source="komo", source_id="a", rooms=3.0, **rog), G(820, 820, source="komo", source_id="b", rooms=4.5, **rog),
-            G(905, 820, source="yad2", source_id="c", rooms=4.5, **rog), G(919, 816, source="yad2", source_id="d", rooms=3.0, **rog),
+    rog = dict(neighborhood="רובע ד", house_number="70", floor=5, price=5600)
+    rows = [G(816, 816, source="komo", source_id="a", rooms=3.0, street="בית רוגוזין", **rog),
+            G(820, 820, source="komo", source_id="b", rooms=4.5, street="בית רוגוזין", **rog),
+            G(905, 820, source="yad2", source_id="c", rooms=4.5, street="רוגוזין", **rog),
+            G(919, 816, source="yad2", source_id="d", rooms=3.0, street="רוגוזין", **rog),
             G(900, 900, source="komo", source_id="z", street="תל חי", house_number="3", price=4000)]
     assert dedupe.regroup(rows) == {820: 816, 905: 816}
 
@@ -186,6 +188,7 @@ def test_streets_and_chains():
     assert dedupe.same_street("המלך חזקיה", "חזקיה המלך")
     assert dedupe.same_street("שד הרצל", "שדרות הרצל")
     assert dedupe.same_street("הרב מיימון", "הרב מימון")
+    assert dedupe.same_street("בית רוגוזין", "רוגוזין")
     assert not dedupe.same_street("הר גלבוע", "הר ציון")
 
 

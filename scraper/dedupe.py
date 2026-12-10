@@ -35,6 +35,9 @@ def _street_key(s: str) -> str:
 
 def same_street(a: str, b: str) -> bool:
     ka, kb = _street_key(a), _street_key(b)
+    wa, wb = set(ka.split()), set(kb.split())
+    if wa and wb and (wa <= wb or wb <= wa):  # 'בית רוגוזין' (Komo) vs 'רוגוזין' (Yad2)
+        return True
     return ka == kb or SequenceMatcher(None, ka, kb).ratio() >= 0.8  # 'מיימון' vs 'מימון'
 
 
