@@ -97,6 +97,7 @@ footer{color:var(--mute);font-size:13px}
     <label class="f">מיון<select id="sort"><option value="new">החדשות קודם</option><option value="cheap">מחיר עולה</option><option value="exp">מחיר יורד</option></select></label>
     <label class="f">חדרים מ-<select id="rmin"></select></label>
     <label class="f">עד<select id="rmax"></select></label>
+    <label class="f">מחיר מ- (₪)<input type="number" id="pmin" step="250" min="0" placeholder="ללא"></label>
     <label class="f">מחיר עד (₪)<input type="number" id="pmax" step="250" min="0" placeholder="ללא"></label>
     <label class="f">חיפוש<input type="search" id="q" placeholder="רחוב, מילה…"></label>
   </div>
@@ -108,7 +109,7 @@ footer{color:var(--mute);font-size:13px}
 <script>
 {
 const SERVER = "Ashdod Rentals";
-const FLAGS = [["has_mamad","ממ״ד"],["has_balcony","מרפסת"],["has_parking","חניה"],["has_elevator","מעלית"],["no_broker","בלי תיווך"]];
+const FLAGS = [["has_mamad","ממ״ד"],["has_balcony","מרפסת"],["has_parking","חניה"],["has_elevator","מעלית"],["no_broker","בלי תיווך"],["has_photo","עם תמונה"]];
 const SRC = {yad2:"יד2",homeless:"הומלס",komo:"קומו",facebook:"פייסבוק"};
 const ROOMS = [1,1.5,2,2.5,3,3.5,4,4.5,5,6];
 const $ = (id) => document.getElementById(id);
@@ -118,13 +119,13 @@ const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://")) ? u :
 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const st = Object.assign({ tab: "all", group: "nb", sort: "new", rmin: "", rmax: "", pmax: "", q: "", flags: [], nb: "" },
+const st = Object.assign({ tab: "all", group: "nb", sort: "new", rmin: "", rmax: "", pmin: "", pmax: "", q: "", flags: [], nb: "" },
                          store.get("dash-filters", {}));
 let apts = [], lastScan = null, prevVisit = null, ratings = {}, me = null, users = null, loaded = false;
 
 // ---- controls ----
 for (const [id, label] of [["rmin","הכל"],["rmax","הכל"]]) $(id).innerHTML = `<option value="">${label}</option>` + ROOMS.map((r) => `<option>${r}</option>`).join("");
-for (const id of ["group","sort","rmin","rmax","pmax","q"]) {
+for (const id of ["group","sort","rmin","rmax","pmin","pmax","q"]) {
   $(id).value = st[id];
   $(id).addEventListener("input", () => { st[id] = $(id).value; save(); render(); });
 }
@@ -147,8 +148,10 @@ function passes(a, ignoreNb) {
   if (!ignoreNb && st.nb && a.neighborhood !== st.nb) return false;
   if (st.rmin && (a.rooms == null || a.rooms < +st.rmin)) return false;
   if (st.rmax && (a.rooms == null || a.rooms > +st.rmax)) return false;
+  if (st.pmin && a.price < +st.pmin) return false;
   if (st.pmax && a.price > +st.pmax) return false;
   for (const f of st.flags) {
+    if (f === "has_photo") { if (!(a.photo_count > 0)) return false; continue; }
     if (f === "no_broker" ? a.is_broker === true : a[f] === false) return false;
   }
   if (st.q) { const t = [a.street, a.neighborhood, a.description, a.title].join(" ").toLowerCase(); if (!t.includes(st.q.toLowerCase())) return false; }
@@ -177,7 +180,8 @@ function card(a, rankNo) {
   const where = [a.neighborhood, [a.street, a.house_number].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   const specs = [a.rooms != null && `${a.rooms} חד׳`, a.floor != null && `קומה ${a.floor}`, a.sqm && `${a.sqm} מ״ר`, a.entry_date && `כניסה: ${a.entry_date}`].filter(Boolean).map(esc).join(" · ");
   const am = FLAGS.slice(0, 4).map(([f, l]) => `<span class="${a[f] === true ? "y" : a[f] === false ? "x" : ""}">${a[f] == null ? "?" : ""} ${l}</span>`).join("")
-    + (a.is_broker == null ? "" : `<span>${a.is_broker ? "תיווך" : "פרטי"}</span>`);
+    + (a.is_broker == null ? "" : `<span>${a.is_broker ? "תיווך" : "פרטי"}</span>`)
+    + (a.photo_count == null ? "" : `<span>${a.photo_count ? `📷 ${Number(a.photo_count)} תמונות` : "בלי תמונות"}</span>`);
   const pub = when(a.published_at), bump = when(a.bumped_at);
   const dates = [pub && `פורסם ${pub}`, bump && bump !== pub && (a.source === "yad2" ? `הוקפץ ${bump}` : `עודכן ${bump}`), `נמצא ${when(a.first_seen)}`].filter(Boolean).map(esc).join(" · ");
   const links = [[a.source, a.url], ...(a.also || []).map((x) => [x.source, x.url])]

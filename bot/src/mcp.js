@@ -24,7 +24,7 @@ const TOOLS = [
 const FIELDS = [
   "id", "group_id", "source", "url", "title", "neighborhood", "street", "house_number", "rooms", "floor", "sqm",
   "price", "has_mamad", "has_balcony", "has_parking", "has_elevator", "is_broker", "entry_date",
-  "published_at", "bumped_at", "first_seen", "description",
+  "published_at", "bumped_at", "first_seen", "description", "images",
 ].join(",");
 
 async function sbGet(env, path) {
@@ -63,7 +63,10 @@ async function apartments(env, { days = 21 } = {}) {
       if (!seen.also.some((a) => a.url === r.url)) seen.also.push({ source: r.source, url: r.url });
       continue;
     }
-    byGroup.set(g, { ...r, description: (r.description || "").slice(0, 280), also: [] });
+    // The dashboard can't show remote images, so send only how many photos the ad has.
+    const { images, ...rest } = r;
+    const photoCount = (images || []).filter((u) => typeof u === "string" && u.startsWith("http")).length;
+    byGroup.set(g, { ...rest, photo_count: photoCount, description: (r.description || "").slice(0, 280), also: [] });
   }
   const lastScan = (await sbGet(env, "kv?key=eq.last_scan_finished&select=value"))[0]?.value || null;
   return { apartments: [...byGroup.values()], last_scan_finished: lastScan, days: d };
