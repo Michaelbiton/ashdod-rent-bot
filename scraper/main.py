@@ -20,6 +20,7 @@ FAILS_BEFORE_WARNING = 3
 WARN_AGAIN_AFTER = timedelta(hours=24)
 BACKFILL_LIMIT = 10       # existing listings sent per source when a search is first seen
 APIFY_MARGIN_USD = 0.3    # stop paid sources this close to the monthly Apify limit, before Apify blocks the account
+PACE_HEAD_START_USD = 0.25  # spending may run this far ahead of the even monthly pace
 
 
 def enabled_sources():
@@ -44,6 +45,24 @@ def due(src, db: DB) -> bool:
     return True
 
 
+def paced_allowance(limit: float, start: str | None, end: str | None, now: datetime | None = None) -> float:
+    """How much of the monthly budget may be spent by now so it lasts the whole cycle.
+
+    Spending follows a straight line from the cycle start to its end, plus a small head start so the
+    first runs of a cycle aren't blocked. Paid sources skip a pass whenever spending is ahead of the line,
+    which makes them run as often as the budget allows and no more.
+    """
+    usable = limit - APIFY_MARGIN_USD
+    try:
+        s = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        e = datetime.fromisoformat(end.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return usable  # cycle unknown: fall back to the plain limit
+    now = now or datetime.now(timezone.utc)
+    elapsed = min(max((now - s) / (e - s), 0.0), 1.0)
+    return min(usable, usable * elapsed + PACE_HEAD_START_USD)
+
+
 def apify_budget_ok(db: DB, tg: Telegram, admin) -> bool:
     """False when this cycle's Apify usage is near the plan limit; tells the admin once per cycle."""
     try:
@@ -56,9 +75,15 @@ def apify_budget_ok(db: DB, tg: Telegram, admin) -> bool:
         return True
     used = data.get("current", {}).get("monthlyUsageUsd") or 0
     limit = data.get("limits", {}).get("maxMonthlyUsageUsd") or 5
-    cycle_end = (data.get("monthlyUsageCycle") or {}).get("endAt", "")
-    log.info("apify usage %.2f / %.2f USD (cycle ends %s)", used, limit, cycle_end[:10])
+    cycle = data.get("monthlyUsageCycle") or {}
+    cycle_end = cycle.get("endAt", "")
+    allowed = paced_allowance(limit, cycle.get("startAt"), cycle_end)
+    log.info("apify usage %.2f / %.2f USD, pace allows %.2f now (cycle ends %s)",
+             used, limit, allowed, cycle_end[:10])
     if used < limit - APIFY_MARGIN_USD:
+        if used >= allowed:
+            log.info("apify: ahead of the monthly pace, skipping paid sources this pass")
+            return False
         return True
     if admin and db.kv_get("apify_budget_notice") != cycle_end:
         db.kv_set("apify_budget_notice", cycle_end)

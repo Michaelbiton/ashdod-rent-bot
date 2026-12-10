@@ -21,7 +21,7 @@ NEEDS_DETAILS = False
 PAID = True
 # $0.0007 per post kept + $0.002 per run. The keyword filter runs inside the actor, so we only pay for
 # posts that look like rental offers (~20% of the ~860 posts/day in the groups). Set FB_EVERY_HOURS=0 to turn off.
-EVERY_HOURS = float(os.environ.get("FB_EVERY_HOURS") or "4")
+EVERY_HOURS = float(os.environ.get("FB_EVERY_HOURS") or "2")  # at most this often; the monthly pace in main.py decides
 ACTOR = "dami_studio~facebook-groups-scraper"
 KEYWORDS = ["להשכרה", "להשכיר", "שכירות", "משכיר", "משכירה", "פנויה"]
 API = "https://api.apify.com/v2"
