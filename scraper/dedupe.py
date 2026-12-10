@@ -65,8 +65,9 @@ def find_group(listing: Listing, recent: list[Listing]) -> int | None:
 def regroup(listings: list[Listing]) -> dict[int, int]:
     """Work out the groups of stored listings again with the current rules.
 
-    Merges duplicates that were missed and splits groups that held two apartments. Each new group keeps
-    the oldest group id among its listings when no other group has claimed it, so alerts stay attached.
+    Merges duplicates that were missed and splits groups that held two apartments. A group id is the id
+    of its first listing, so a new group keeps an existing id only if that listing is in it (alerts stay
+    attached); otherwise it takes the id of its own oldest listing.
     Returns {listing_id: new_group_id} for the listings whose group changes.
     """
     items = [l for l in listings if l.id and l.group_id]
@@ -87,11 +88,11 @@ def regroup(listings: list[Listing]) -> dict[int, int]:
     members: dict[int, list[Listing]] = {}
     for l in items:
         members.setdefault(root(l.id), []).append(l)
-    claimed, changes = set(), {}
-    for comp in sorted(members.values(), key=lambda ls: min(l.id for l in ls)):
-        keep = min((l.group_id for l in comp if l.group_id not in claimed), default=None)
-        group = keep if keep is not None else min(l.id for l in comp)
-        claimed.add(group)
+    changes = {}
+    for comp in members.values():
+        ids = {l.id for l in comp}
+        anchored = [l.group_id for l in comp if l.group_id in ids]  # groups whose first listing is here
+        group = min(anchored) if anchored else min(ids)
         changes.update({l.id: group for l in comp if l.group_id != group})
     return changes
 
