@@ -228,10 +228,10 @@ def main():
             db.kv_set(f"last_run:{src.NAME}", datetime.now(timezone.utc).isoformat())
         if run_source(src, db, tg, session, searches, recent, admin):
             backfill(src.NAME, db, tg, searches, recent)
-    moves = dedupe.regroup(recent)  # duplicates the rules missed when the listings first came in
-    if moves:
-        db.merge_groups(moves)
-        log.info("merged %d duplicate groups: %s", len(moves), moves)
+    changes = dedupe.regroup(recent)  # merge missed duplicates, split groups that held two apartments
+    if changes:
+        db.set_groups(changes)
+        log.info("regrouped %d listings: %s", len(changes), changes)
     db.kv_set("last_scan_finished", datetime.now(timezone.utc).isoformat())  # shown on the dashboard
 
 

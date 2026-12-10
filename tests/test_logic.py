@@ -131,16 +131,28 @@ def test_dedupe_same_address_despite_different_rooms():
     assert dedupe.find_group(c, [a]) is None
 
 
+def G(lid, gid, **kw):
+    l = L(**kw); l.id, l.group_id = lid, gid
+    return l
+
+
 def test_regroup_merges_existing_groups():
-    rows = []
-    for gid, rooms, src in [(816, 3.0, "komo"), (820, 4.5, "komo"), (816, 3.0, "yad2"), (820, 4.5, "yad2")]:
-        l = L(source=src, source_id=f"{src}{rooms}", neighborhood="רובע ד", street="רוגוזין", house_number="70",
-              rooms=rooms, floor=5, price=5600)
-        l.group_id = gid
-        rows.append(l)
-    other = L(source="komo", source_id="z", street="תל חי", house_number="3", price=4000)
-    other.group_id = 900
-    assert dedupe.regroup(rows + [other]) == {820: 816}
+    rog = dict(neighborhood="רובע ד", street="רוגוזין", house_number="70", floor=5, price=5600)
+    rows = [G(816, 816, source="komo", source_id="a", rooms=3.0, **rog), G(820, 820, source="komo", source_id="b", rooms=4.5, **rog),
+            G(905, 820, source="yad2", source_id="c", rooms=4.5, **rog), G(919, 816, source="yad2", source_id="d", rooms=3.0, **rog),
+            G(900, 900, source="komo", source_id="z", street="תל חי", house_number="3", price=4000)]
+    assert dedupe.regroup(rows) == {820: 816, 905: 816}
+
+
+def test_regroup_splits_two_flats_in_one_building():
+    kook = dict(neighborhood="רובע ב", street="הרב קוק", house_number="41", rooms=4.0)
+    rows = [G(295, 295, source="yad2", source_id="a", floor=4, price=5400),
+            G(738, 295, source="komo", source_id="b", floor=6, price=5800),
+            G(777, 295, source="komo", source_id="c", floor=4, price=5400),
+            G(812, 295, source="komo", source_id="d", floor=6, price=5600)]
+    for r in rows:
+        for k, v in kook.items(): setattr(r, k, v)
+    assert dedupe.regroup(rows) == {738: 738, 812: 738}   # floor 6 leaves; floor 4 keeps group 295
 
 
 def test_median():

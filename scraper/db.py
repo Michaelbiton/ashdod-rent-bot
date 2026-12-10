@@ -77,10 +77,14 @@ class DB:
             self.update("listings", {"group_id": listing.id}, id=listing.id)
         return listing
 
-    def merge_groups(self, moves: dict[int, int]) -> None:
-        """Point every listing of an old group at the group it was merged into."""
-        for old, new in moves.items():
-            self.update("listings", {"group_id": new}, group_id=old)
+    def set_groups(self, changes: dict[int, int]) -> None:
+        """Move listings to new groups: {listing_id: group_id}, one request per target group."""
+        by_group: dict[int, list[int]] = {}
+        for listing_id, group in changes.items():
+            by_group.setdefault(group, []).append(listing_id)
+        for group, ids in by_group.items():
+            self._req("PATCH", "listings", params={"id": f"in.({','.join(map(str, ids))})"},
+                      json={"group_id": group}, prefer="return=minimal")
 
     def group_alerts(self, group_id: int) -> list[dict]:
         return self.select("alerts", group_id=f"eq.{group_id}", select="id,chat_id,message_id,status")

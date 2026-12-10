@@ -41,6 +41,8 @@ def same_apartment(a: Listing, b: Listing) -> bool:
         return True
     if a.rooms is not None and b.rooms is not None and a.rooms != b.rooms:
         return False
+    if a.floor is not None and b.floor is not None and a.floor != b.floor:
+        return False  # two flats in one building (Harav Kook 41: floor 4 and floor 6)
     # Same neighborhood, rooms, exact price and floor: almost always one apartment posted twice.
     if (a.neighborhood and a.rooms is not None and a.price == b.price
             and a.floor is not None and a.floor == b.floor):
@@ -61,24 +63,37 @@ def find_group(listing: Listing, recent: list[Listing]) -> int | None:
 
 
 def regroup(listings: list[Listing]) -> dict[int, int]:
-    """Re-check stored listings against each other and merge groups the rules now see as one apartment.
+    """Work out the groups of stored listings again with the current rules.
 
-    Returns {old_group_id: new_group_id}; the older group (smaller id) is kept.
+    Merges duplicates that were missed and splits groups that held two apartments. Each new group keeps
+    the oldest group id among its listings when no other group has claimed it, so alerts stay attached.
+    Returns {listing_id: new_group_id} for the listings whose group changes.
     """
-    parent: dict[int, int] = {}
+    items = [l for l in listings if l.id and l.group_id]
+    parent = {l.id: l.id for l in items}
 
-    def root(g: int) -> int:
-        while parent.get(g, g) != g:
-            g = parent[g]
-        return g
+    def root(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
 
-    items = [l for l in listings if l.group_id]
     for i, a in enumerate(items):
         for b in items[i + 1:]:
-            ga, gb = root(a.group_id), root(b.group_id)
-            if ga != gb and same_apartment(a, b):
-                parent[max(ga, gb)] = min(ga, gb)
-    return {g: root(g) for g in {l.group_id for l in items} if root(g) != g}
+            ra, rb = root(a.id), root(b.id)
+            if ra != rb and same_apartment(a, b):
+                parent[max(ra, rb)] = min(ra, rb)
+
+    members: dict[int, list[Listing]] = {}
+    for l in items:
+        members.setdefault(root(l.id), []).append(l)
+    claimed, changes = set(), {}
+    for comp in sorted(members.values(), key=lambda ls: min(l.id for l in ls)):
+        keep = min((l.group_id for l in comp if l.group_id not in claimed), default=None)
+        group = keep if keep is not None else min(l.id for l in comp)
+        claimed.add(group)
+        changes.update({l.id: group for l in comp if l.group_id != group})
+    return changes
 
 
 def median_price(listing: Listing, recent: list[Listing]) -> tuple[int, str] | None:
